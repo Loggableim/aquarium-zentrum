@@ -20,6 +20,11 @@ export async function onRequest(context) {
 
   let isRedirectDomain = redirectDomains.includes(host);
 
+  // Remember the original trailing slash before normalization below strips
+  // it (segments are rejoined without one). Checking the normalized pathname
+  // instead would redirect every canonical trailing-slash URL onto itself.
+  const hasTrailingSlash = url.pathname.endsWith('/');
+
   // Source fragments and templates are build inputs, not standalone pages.
   // Decode before matching so encoded slashes/underscores cannot bypass this.
   let pathname = url.pathname;
@@ -64,7 +69,7 @@ export async function onRequest(context) {
   const lastSegment = segments[segments.length - 1] || '';
   const assetExtension = /\.(?:png|jpe?g|webp|gif|svg|ico|css|js|mjs|json|xml|txt|webmanifest|pdf|woff2?|ttf|map)$/i;
   const isPageLike = !assetExtension.test(lastSegment) || /\.html?$/i.test(lastSegment);
-  if (segments.length > 0 && !pathname.endsWith('/') && isPageLike) {
+  if (segments.length > 0 && !hasTrailingSlash && isPageLike) {
     const canonicalPathname = `/${segments.map(s => s.replace(/\.html?$/i, '')).join('/')}/`;
     const target = new URL(url.toString());
     if (isRedirectDomain) target.hostname = 'aquaristik-zentrum.com';
