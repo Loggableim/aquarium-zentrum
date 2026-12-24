@@ -84,3 +84,14 @@ test('decoded dot segments and deeply encoded paths cannot reveal source files',
  const result=await request('/%252525255ftemplates/nav');
  assert.equal(result.response.status,404);assert.equal(result.nextCalls,0);
 });
+
+test('canonical trailing-slash URLs pass through instead of redirecting onto themselves',async()=>{
+ for(const url of ['/artikel/','/about/','/impressum/','/artikel/nano-aquarium-guide/']){
+  const {response,nextCalls}=await request(url);
+  assert.equal(response.status,200,url);assert.equal(nextCalls,1,url);
+ }
+});
+test('www redirects to apex',async()=>{
+ const {response}=await request('/artikel/','www.aquaristik-zentrum.com');
+ assert.equal(response.status,301);assert.equal(response.headers.get('location'),'https://aquaristik-zentrum.com/artikel/');
+});
