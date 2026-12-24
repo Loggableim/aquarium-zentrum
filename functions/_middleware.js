@@ -86,10 +86,24 @@ export async function onRequest(context) {
   // a 308, which would loop against the 301 above. Serve the .html asset
   // directly under the canonical trailing-slash URL instead.
   if (hasTrailingSlash && segments.length > 0 && isPageLike && context.env?.ASSETS) {
-    const assetUrl = new URL(url.toString());
-    assetUrl.pathname = `${pathname}.html`;
-    const asset = await context.env.ASSETS.fetch(new Request(assetUrl, context.request));
-    if (asset.status === 200) return asset;
+    // Pages' asset server answers .html and extensionless requests with its
+    // own 308 (pretty URLs), so follow those redirects internally and only
+    // return the final 200 under the canonical trailing-slash URL.
+    const candidates = [pathname, `${pathname}.html`, `${pathname}/index.html`];
+    for (const candidate of candidates) {
+      let assetUrl = new URL(url.toString());
+      assetUrl.pathname = candidate;
+      for (let hop = 0; hop < 4; hop++) {
+        const asset = await context.env.ASSETS.fetch(
+          new Request(assetUrl, { method: context.request.method, headers: context.request.headers, redirect: 'manual' })
+        );
+        if (asset.status === 200) return asset;
+        const location = asset.headers.get('location');
+        if (![301, 302, 307, 308].includes(asset.status) || !location) break;
+        assetUrl = new URL(location, assetUrl);
+        if (assetUrl.hostname !== url.hostname) break;
+      }
+    }
   }
 
   // Continue serving normally for the main domain
