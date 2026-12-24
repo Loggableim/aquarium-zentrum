@@ -1,39 +1,30 @@
 #!/usr/bin/env node
-// Adds URL-consolidation redirects (.html / no-extension → trailing slash) for
-// legacy articles that do not live under content/ and are therefore invisible
-// to the Pages Functions middleware. Everything else is 301-redirected by
-// functions/_middleware.js.
+// URL consolidation (.html / no-extension -> trailing slash) is done by
+// functions/_middleware.js for every page, including legacy articles that
+// only exist as artikel/<slug>.html. Do NOT emit _redirects rules for them:
+// Cloudflare Pages applies _redirects to the middleware's internal
+// ASSETS.fetch() calls as well, so the asset fetch for a legacy article
+// 301-redirects to the trailing-slash URL, Pages then 308-redirects back to
+// the extensionless URL, and the canonical URL loops (308 <-> 301) instead
+// of serving 200. Verified live 2026-12-24: all 34 legacy targets looped,
+// content-route articles without _redirects rules served 200.
 const fs = require('node:fs');
 const path = require('node:path');
 
+const ROOT = path.join(__dirname, '..');
+
 function writeRedirects(root = ROOT) {
   const file = path.join(root, '_redirects');
-  const articles = path.join(root, 'artikel');
-  const routes = fs.existsSync(path.join(root, 'data', 'public-content-routes.mjs'))
-    ? fs.readFileSync(path.join(root, 'data', 'public-content-routes.mjs'), 'utf8')
-    : '';
-  const slugs = fs.existsSync(articles)
-    ? fs.readdirSync(articles, { withFileTypes: true })
-        .filter(f => f.isFile() && f.name.endsWith('.html') && f.name !== 'index.html')
-        .map(f => f.name.slice(0, -5))
-        .sort()
-    : [];
   const lines = [
-    '# Legacy-/umbenannte Artikel-Pfade (Domain- und Trailing-Slash-Redirects',
-    '# laufen ueber functions/_middleware.js). Die folgenden Artikel existieren',
-    '# nicht unter content/ und brauchen daher eigene Cloudflare-Pages-Redirects',
-    '# auf die kanonische Trailing-Slash-URL (301):',
+    '# Keine Regeln: Trailing-Slash-Konsolidierung laeuft komplett ueber',
+    '# functions/_middleware.js. _redirects-Regeln fuer Legacy-Artikel',
+    '# wuerden die internen ASSETS.fetch()-Aufrufe der Middleware abfangen',
+    '# und die kanonischen URLs in einen 308<->301-Loop schicken',
+    '# (live verifiziert 2026-12-24). Siehe scripts/write-redirects.js.',
     '',
   ];
-  for (const slug of slugs) {
-    // Artikel mit eigener Public-Route werden bereits von der Middleware bedient.
-    if (routes.includes(`"/content/artikel/${slug}"`)) continue;
-    lines.push(`/artikel/${slug}      /artikel/${slug}/      301`);
-    lines.push(`/artikel/${slug}.html  /artikel/${slug}/      301`);
-  }
-  lines.push('');
   fs.writeFileSync(file, lines.join('\n'), 'utf8');
-  console.log(`Redirects: ${slugs.length} article slugs checked, file written`);
+  console.log('Redirects: no _redirects rules written (middleware handles consolidation)');
 }
 
 if (require.main === module) writeRedirects();
