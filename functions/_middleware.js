@@ -82,6 +82,16 @@ export async function onRequest(context) {
     return Response.redirect(url.toString(), 301);
   }
 
+  // Cloudflare Pages strips the trailing slash from .html-backed pages with
+  // a 308, which would loop against the 301 above. Serve the .html asset
+  // directly under the canonical trailing-slash URL instead.
+  if (hasTrailingSlash && segments.length > 0 && isPageLike && context.env?.ASSETS) {
+    const assetUrl = new URL(url.toString());
+    assetUrl.pathname = `${pathname}.html`;
+    const asset = await context.env.ASSETS.fetch(new Request(assetUrl, context.request));
+    if (asset.status === 200) return asset;
+  }
+
   // Continue serving normally for the main domain
   return context.next();
 }
